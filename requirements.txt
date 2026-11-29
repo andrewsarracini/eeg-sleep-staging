@@ -1,0 +1,13 @@
+# Core: enough to reproduce the headline results (scripts/evaluate_loso.py)
+numpy>=2.0
+pandas>=2.2
+scikit-learn>=1.5
+lightgbm>=4.0
+matplotlib>=3.9
+
+# Legacy experiments (LSTM, Optuna tuning, EDF processing, streaming simulator)
+# torch>=2.2
+# optuna>=3.6
+# mne>=1.7
+# seaborn>=0.13
+# hmmlearn>=0.3

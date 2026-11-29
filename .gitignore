@@ -175,3 +175,7 @@ cython_debug/
 
 # Ignore .edf files -- too large!
 *.edf
+
+# Generated per-fold label encoders
+models/label_encoders/
+.venv/
