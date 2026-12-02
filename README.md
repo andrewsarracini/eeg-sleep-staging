@@ -10,14 +10,14 @@ Leave-one-**person**-out cross-validation: 22 folds, both nights of the test per
 
 | Task | Accuracy | Cohen's κ | Macro-F1 | Majority-class baseline |
 |---|---|---|---|---|
-| 5-stage sleep staging | **70.9%** | **0.59** (per person 0.59 ± 0.12) | 0.66 | 46.5% |
-| REM vs. non-REM | **89.4%** | **0.67** | 0.83 | 80.4% |
+| 5-stage sleep staging | **72.8%** | **0.62** (per person 0.61 ± 0.12) | 0.68 | 46.5% |
+| REM vs. non-REM | **90.9%** | **0.71** | 0.86 | 80.4% |
 
 Model: LightGBM on 4 spectral bandpowers (δ, θ, α, β) plus engineered features. No deep learning and no extra channels.
 
 ![Feature ablation](results/ablation_kappa.png)
 
-**What moved the needle.** Context from neighbouring epochs was the largest single gain (+8 points accuracy, +0.10 κ). Human scorers do the same thing: they read a 30-second page in light of the pages around it. Per-night normalisation helps because absolute EEG power differs a lot between people.
+**What moved the needle.** Context from neighbouring epochs was the largest single gain (+9 points accuracy, +0.12 κ). Human scorers do the same thing: they read a 30-second page in light of the pages around it. Per-night normalisation helps because absolute EEG power differs a lot between people.
 
 ![Hypnogram: expert vs model](results/hypnogram.png)
 
@@ -25,16 +25,17 @@ The model gets the overall shape of the night right on a person it never trained
 
 ![Confusion matrix](results/confusion_matrix.png)
 
-N1 is the hardest stage (44% recall). It is also where human scorers agree least.
+N1 is the hardest stage (45% recall). It is also where human scorers agree least.
 
 ## Evaluation audit
 
-An earlier version of this project reported higher, single-subject numbers. Re-auditing the pipeline turned up four problems, all fixed in `scripts/evaluate_loso.py`:
+An earlier version of this project reported higher, single-subject numbers. Re-auditing the pipeline turned up five problems, all fixed in `scripts/evaluate_loso.py`:
 
 1. **Same person in train and test.** IDs like `7011` and `7012` are two nights of *one* person. "Leave-one-subject-out" was really leave-one-night-out. Folds are now grouped by person.
 2. **A feature derived from the labels.** `cycle` (sleep-cycle index) was computed from the expert hypnogram. It is kept only as a labelled ablation (grey bar above) to show its effect, which was about +1 point for tree models.
 3. **Tuning on the test person (LSTM path).** The LSTM's Optuna objective and its REM decision threshold were optimised on the held-out subject. Its inputs were also unscaled raw power (~1e-12), so the LSTM most likely learned from the time and `cycle` columns rather than the EEG. Its REM scores sat near the majority-class baseline. The LightGBM path tuned on training data only. Hyperparameters are now fixed.
 4. **One fold.** Most logged results came from a single held-out recording. All 22 people are now evaluated.
+5. **Zero-power epochs blanked four whole nights.** 14 Wake epochs (nights 7051, 7052, 7151, 7172) have exactly zero power in every band. `log10(0) = -inf` made the per-night standard deviation NaN, so every normalised and context feature was missing for those four nights; LightGBM ran without complaint. These epochs are now treated as missing values (they stay in the evaluation with their labels), and the script checks for infinite or mostly-missing features. This raised 5-stage κ from 0.59 to 0.62 and REM κ from 0.67 to 0.71; person 705's κ went from 0.51 to 0.79.
 
 The historical logs in `logs/`, `tuned_params/` and `sleep_wave/reports/` predate this audit and use the old protocol.
 
