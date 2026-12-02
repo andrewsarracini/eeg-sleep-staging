@@ -23,13 +23,18 @@ def build_features(df):
     '''Adds log/normalised bandpower, ratios, entropy and +-3 epoch context, per night.'''
     df = df.copy()
     df['person'] = df.subject_id // 10
+    # 14 Wake epochs (nights 7051, 7052, 7151, 7172) have exactly zero power in every band: signal
+    # dropout. log10(0) = -inf would make the per-night std NaN and wipe out every normalised and
+    # context feature for those four whole nights. Treat them as missing instead; the epochs stay in
+    # the evaluation with their expert labels, and LightGBM handles the NaNs.
+    df[BANDS] = df[BANDS].mask(df[BANDS] <= 0)
     g = df.groupby('subject_id')
     for b in BANDS:
         df[f'l_{b}'] = np.log10(df[b])
         df[f'z_{b}'] = (df[f'l_{b}'] - g[f'l_{b}'].transform('median')) / g[f'l_{b}'].transform('std')
     L, Z = [f'l_{b}' for b in BANDS], [f'z_{b}' for b in BANDS]
     p = df[BANDS].div(df[BANDS].sum(1), axis=0)
-    df['entropy'] = -(p * np.log(p.clip(lower=1e-30))).sum(1)
+    df['entropy'] = -(p * np.log(p.clip(lower=1e-30))).sum(1, min_count=1)
     R = ['entropy']
     for a, c in [('alpha', 'theta'), ('alpha', 'delta'), ('beta', 'alpha'), ('theta', 'beta'), ('beta', 'delta')]:
         df[f'r_{a}_{c}'] = df[f'l_{a}'] - df[f'l_{c}']; R.append(f'r_{a}_{c}')
@@ -158,6 +163,9 @@ def main():
 
     df, sets = build_features(pd.read_csv(args.data))
     assert df.person.nunique() == 22 and (df.groupby('person').subject_id.nunique() <= 2).all()
+    num = df[sets['E  + label-derived cycle (leaky)']]
+    assert not np.isinf(num).any().any(), 'infinite feature values'
+    assert num.isna().mean().max() < 0.01, 'a feature is mostly missing'
 
     rows, best = [], None
     for target in ['label', 'binary_label']:
